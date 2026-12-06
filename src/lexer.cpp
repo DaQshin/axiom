@@ -2,10 +2,38 @@
 
 #include <cctype>
 #include <string>
-#include <iostream>
+#include <array>
 
 namespace axiom
 {
+
+    namespace
+    {
+        enum CharFlags : uint8_t
+        {
+            SPACE = 1 << 0,
+            DIGIT = 1 << 1,
+            IDENT_START = 1 << 2,
+            IDENT_CONT = 1 << 3
+        };
+
+        constexpr std::array<uint8_t, 256> make_char_table()
+        {
+            std::array<uint8_t, 256> t{};
+            t[' '] = t['\t'] = t['\n'] = t['\r'] = t['\v'] = t['\f'] = SPACE;
+            for (char c = '0'; c <= '9'; c++)
+                t[c] = DIGIT | IDENT_CONT;
+            for (char c = 'A'; c <= 'Z'; c++)
+                t[c] = IDENT_START | IDENT_CONT;
+            for (char c = 'a'; c <= 'z'; c++)
+                t[c] = IDENT_START | IDENT_CONT;
+            t['_'] = IDENT_START | IDENT_CONT;
+            return t;
+        }
+
+        constexpr auto CHAR_TABLE = make_char_table();
+
+    } // namespace
 
     std::string to_string(TokenKind token_kind)
     {
@@ -43,14 +71,28 @@ namespace axiom
         return "UNKNOWN";
     }
 
-    bool is_ident_start(unsigned char c)
+    inline TokenKind classify_tokens(const char *data, size_t len) noexcept
     {
-        return std::isalpha(c) || c == '_';
-    }
 
-    bool is_ident_char(unsigned char c)
-    {
-        return std::isalnum(c) || c == '_';
+        if (len == 2)
+        {
+            if ((data[0] | 0x20) == 'o' && (data[1] | 0x20) == 'r')
+                return TokenKind::OR;
+        }
+
+        else if (len == 3)
+        {
+            if ((data[0] | 0x20) == 'a' && (data[1] | 0x20) == 'n' && (data[2] | 0x20) == 'd')
+            {
+                return TokenKind::AND;
+            }
+            if ((data[0] | 0x20) == 'n' && (data[1] | 0x20) == 'o' && (data[2] | 0x20) == 't')
+            {
+                return TokenKind::NOT;
+            }
+        }
+
+        return TokenKind::IDENTIFIER;
     }
 
     std::string upper(std::string str)
@@ -63,53 +105,44 @@ namespace axiom
         return str;
     }
 
-    std::vector<Token> Scanner::tokenize()
+    void Scanner::tokenize(std::vector<Token> &out)
     {
-        std::vector<Token> out;
+        out.clear();
         size_t n = source.size();
+        const char *data = source.data();
         size_t i = 0;
 
         while (i < n)
         {
-            const char c = source[i];
+            const unsigned char c = static_cast<unsigned char>(data[i]);
+            const uint8_t flags = CHAR_TABLE[c];
             size_t col = i + 1;
 
             // Spaces, ignored
-            if (std::isspace(static_cast<unsigned char>(c)))
+            if (flags & SPACE)
             {
                 i++;
                 continue;
             }
 
             // Identifiers and Keywords
-            if (is_ident_start(static_cast<unsigned char>(c)))
+            if (flags & IDENT_START)
             {
                 size_t j = i;
-                while (j < n && is_ident_char(source[j]))
+                while (j < n && CHAR_TABLE[static_cast<unsigned char>(data[j])] & IDENT_CONT)
                     j++;
-                std::string token = source.substr(i, j - i);
-                token = upper(token);
-                TokenKind token_kind;
-                if (token == "AND")
-                    token_kind = TokenKind::AND;
-                else if (token == "OR")
-                    token_kind = TokenKind::OR;
-                else if (token == "NOT")
-                    token_kind = TokenKind::NOT;
-                else
-                {
-                    token_kind = TokenKind::IDENTIFIER;
-                    token = source.substr(i, j - i);
-                }
-                out.push_back({token_kind, token, 0, col});
+                const size_t len = j - i;
+                TokenKind token_kind = classify_tokens(data + i, len);
+
+                out.push_back({token_kind, std::string_view(data + i, len), 0, col});
                 i = j;
                 continue;
             }
 
             // Integer literal
             const bool has_neg = (c == '-');
-            if (std::isdigit(static_cast<unsigned char>(c)) ||
-                (has_neg && (i + 1) < n && std::isdigit(static_cast<unsigned char>(source[i + 1]))))
+            if ((flags & DIGIT) ||
+                (has_neg && (i + 1) < n && CHAR_TABLE[static_cast<unsigned char>(data[i + 1])] & DIGIT))
             {
                 size_t j = has_neg ? i + 1 : i;
                 const uint64_t limit = has_neg ? (uint64_t{1} << 63) : ((uint64_t{1} << 63) - 1);
@@ -123,11 +156,12 @@ namespace axiom
                     j++;
                 }
 
-                if (j < n && is_ident_start(source[j]))
+                if (j < n && (flags & IDENT_START))
                     throw LexError("invalid number (letters after digits)", col);
 
                 const int64_t value = has_neg ? static_cast<int64_t>(uint64_t{0} - mag) : static_cast<int64_t>(mag);
-                out.push_back({TokenKind::INTEGER, source.substr(i, j - i), value, col});
+                const size_t len = j - i;
+                out.push_back({TokenKind::INTEGER, std::string_view(data + i, len), value, col});
                 i = j;
                 continue;
             }
@@ -192,12 +226,11 @@ namespace axiom
 
             else
             {
-                throw LexError(std::string("invalid token ") + c, col);
+                throw LexError(std::string("invalid token ") + static_cast<char>(c), col);
             }
         }
 
         out.push_back({TokenKind::END, "", 0, n + 1});
-        return out;
     }
 
 } // namespace axiom

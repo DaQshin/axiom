@@ -22,7 +22,9 @@ std::vector<TokenKind> get_token_kinds(const std::string s)
 {
     std::vector<TokenKind> kinds;
     Scanner sc(s);
-    for (auto &token : sc.tokenize())
+    std::vector<Token> out;
+    sc.tokenize(out);
+    for (auto &token : out)
         kinds.push_back(token.type);
     return kinds;
 }
@@ -30,7 +32,9 @@ std::vector<TokenKind> get_token_kinds(const std::string s)
 std::vector<Token> get_tokens(std::string s)
 {
     Scanner sc(s);
-    return sc.tokenize();
+    std::vector<Token> out;
+    sc.tokenize(out);
+    return out;
 }
 
 bool throws_at(std::string s, size_t col)

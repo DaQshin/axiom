@@ -15,19 +15,21 @@ int main()
     }
 
     // 2. Warm-up run (populates CPU caches)
+    std::vector<axiom::Token> sink;
     axiom::Scanner warmup(source);
-    auto sink = warmup.tokenize();
+    warmup.tokenize(sink);
 
     // 3. Timed runs
     const int iterations = 20;
     auto start = std::chrono::steady_clock::now();
 
+    axiom::Scanner scanner(source);
+    std::vector<axiom::Token> out;
     size_t total_tokens = 0;
     for (int i = 0; i < iterations; ++i)
     {
-        axiom::Scanner scanner(source);
-        auto tokens = scanner.tokenize();
-        total_tokens += tokens.size(); // Prevents compiler from optimizing away the call
+        scanner.tokenize(out);
+        total_tokens += out.size(); // Prevents compiler from optimizing away the call
     }
 
     auto end = std::chrono::steady_clock::now();

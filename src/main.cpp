@@ -15,7 +15,9 @@ int main(int argc, char **argv)
     try
     {
         axiom::Scanner s = axiom::Scanner(src);
-        for (const auto &t : s.tokenize())
+        std::vector<axiom::Token> out;
+        s.tokenize(out);
+        for (const auto &t : out)
         {
             std::cout << "col " << t.col << "\t" << axiom::to_string(t.type);
             if (t.type == axiom::TokenKind::INTEGER)

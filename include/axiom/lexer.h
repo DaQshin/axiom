@@ -32,9 +32,9 @@ namespace axiom
     struct Token
     {
         TokenKind type;
-        std::string lexeme;
+        std::string_view lexeme;
         int64_t value = 0;
-        size_t col = 1;
+        size_t col;
     };
 
     class LexError : public std::runtime_error
@@ -42,18 +42,18 @@ namespace axiom
 
     public:
         size_t col;
-        LexError(const std::string msg, size_t c) : std::runtime_error(msg + " at column " + std::to_string(c)), col(c) {}
+        LexError(const std::string &msg, size_t c) : std::runtime_error(msg + " at column " + std::to_string(c)), col(c) {}
     };
 
     class Scanner
     {
         size_t start_pos = 0;
         size_t current_pos = 0;
-        std::string source;
+        std::string_view source;
 
     public:
-        explicit Scanner(std::string source) : source(source) {}
-        std::vector<Token> tokenize();
+        explicit Scanner(std::string_view source) : source(source) {}
+        void tokenize(std::vector<Token> &out);
     };
 
     std::string to_string(TokenKind);
