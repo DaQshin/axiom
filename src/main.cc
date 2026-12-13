@@ -1,7 +1,7 @@
 #include <iostream>
-#include <vector>
 #include <string>
 #include "axiom/lexer.h"
+#include "axiom/context.h"
 
 int main(int argc, char **argv)
 {
@@ -17,13 +17,17 @@ int main(int argc, char **argv)
         axiom::Scanner s = axiom::Scanner(src);
         std::vector<axiom::Token> out;
         s.tokenize(out);
+
+        axiom::CompilationUnit context{};
+        context.source = src;
+        context.tokens = out;
         for (const auto &t : out)
         {
             std::cout << "col " << t.col << "\t" << axiom::to_string(t.type);
             if (t.type == axiom::TokenKind::INTEGER)
                 std::cout << "\t" << t.value;
             else if (t.type != axiom::TokenKind::END)
-                std::cout << "\t" << t.lexeme;
+                std::cout << "\t" << context.get_lexeme(t.span.offset, t.span.len);
             std::cout << "\n";
         }
     }

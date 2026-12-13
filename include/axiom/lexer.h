@@ -14,6 +14,7 @@ namespace axiom
     {
         LEFT_PAREN,
         RIGHT_PAREN,
+
         NOT_EQUAL,
         EQUAL_EQUAL,
         GREATER,
@@ -23,18 +24,26 @@ namespace axiom
 
         IDENTIFIER,
         INTEGER,
+
         NOT,
         AND,
         OR,
-        END
+        END,
     };
 
     struct Token
     {
         TokenKind type;
-        std::string_view lexeme;
-        int64_t value = 0;
-        size_t col;
+        uint32_t col;
+        union
+        {
+            int64_t value;
+            struct
+            {
+                uint32_t offset;
+                uint32_t len;
+            } span;
+        };
     };
 
     class LexError : public std::runtime_error
@@ -47,8 +56,7 @@ namespace axiom
 
     class Scanner
     {
-        size_t start_pos = 0;
-        size_t current_pos = 0;
+    private:
         std::string_view source;
 
     public:

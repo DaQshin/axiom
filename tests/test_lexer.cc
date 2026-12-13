@@ -1,8 +1,9 @@
-#include <climits>
 #include <iostream>
 #include <string>
 #include <vector>
+#include <string_view>
 #include "axiom/lexer.h"
+#include "axiom/context.h"
 
 using namespace axiom;
 
@@ -75,9 +76,13 @@ int main()
     }
 
     {
-        auto t = get_tokens("not a == 1 or b == 2 And c == 3");
-        CHECK(t[0].type == K::NOT && t[4].type == K::OR && t[8].type == K::AND);
-        CHECK(t[1].lexeme == "a");
+        CompilationUnit context;
+        std::string source = "not a == 1 or b == 2 And c == 3";
+        auto tokens = get_tokens(source);
+        context.tokens = tokens;
+        context.source = source;
+        CHECK(tokens[0].type == K::NOT && tokens[4].type == K::OR && tokens[8].type == K::AND);
+        CHECK(context.get_lexeme(tokens[1].span.offset, tokens[1].span.len) == "a");
     }
 
     {

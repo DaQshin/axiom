@@ -7,7 +7,7 @@ not_expr     ::= "NOT" not_expr | primary_bool
 
 primary_bool ::= comparison | '(' or_expr ')'
 
-comparison   ::= value (comp_op value)?
+comparison   ::= value comp_op value
 comp_op      ::= "==" | "!=" | "<" | "<=" | ">" | ">="
 
 value        ::= INTEGER | IDENTIFIER

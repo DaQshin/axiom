@@ -1,7 +1,7 @@
 #include "axiom/lexer.h"
 
-#include <cctype>
 #include <string>
+#include <string_view>
 #include <array>
 
 namespace axiom
@@ -95,16 +95,6 @@ namespace axiom
         return TokenKind::IDENTIFIER;
     }
 
-    std::string upper(std::string str)
-    {
-        for (char &ch : str)
-        {
-            ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-        }
-
-        return str;
-    }
-
     void Scanner::tokenize(std::vector<Token> &out)
     {
         out.clear();
@@ -112,11 +102,13 @@ namespace axiom
         const char *data = source.data();
         size_t i = 0;
 
+        out.reserve(n / 4 + 1);
+
         while (i < n)
         {
             const unsigned char c = static_cast<unsigned char>(data[i]);
             const uint8_t flags = CHAR_TABLE[c];
-            size_t col = i + 1;
+            const uint32_t col = static_cast<uint32_t>(i + 1);
 
             // Spaces, ignored
             if (flags & SPACE)
@@ -131,10 +123,12 @@ namespace axiom
                 size_t j = i;
                 while (j < n && CHAR_TABLE[static_cast<unsigned char>(data[j])] & IDENT_CONT)
                     j++;
-                const size_t len = j - i;
-                TokenKind token_kind = classify_tokens(data + i, len);
-
-                out.push_back({token_kind, std::string_view(data + i, len), 0, col});
+                const uint32_t len = static_cast<uint32_t>(j - i);
+                Token tok;
+                tok.type = classify_tokens(data + i, len);
+                tok.col = col;
+                tok.span = {static_cast<uint32_t>(i), len};
+                out.push_back(tok);
                 i = j;
                 continue;
             }
@@ -147,90 +141,114 @@ namespace axiom
                 size_t j = has_neg ? i + 1 : i;
                 const uint64_t limit = has_neg ? (uint64_t{1} << 63) : ((uint64_t{1} << 63) - 1);
                 uint64_t mag = 0;
-                while (j < n && std::isdigit(static_cast<unsigned char>(source[j])))
+                while (j < n && CHAR_TABLE[static_cast<unsigned char>(data[j])] & DIGIT)
                 {
-                    const unsigned d = static_cast<unsigned>(source[j] - '0');
+                    const unsigned d = static_cast<unsigned>(data[j] - '0');
                     if (mag > (limit - d) / 10)
                         throw LexError("integer literal out of int64 range", col);
                     mag = mag * 10 + d;
                     j++;
                 }
 
-                if (j < n && (flags & IDENT_START))
+                if (j < n && (CHAR_TABLE[static_cast<unsigned char>(data[j])] & IDENT_START))
                     throw LexError("invalid number (letters after digits)", col);
 
-                const int64_t value = has_neg ? static_cast<int64_t>(uint64_t{0} - mag) : static_cast<int64_t>(mag);
-                const size_t len = j - i;
-                out.push_back({TokenKind::INTEGER, std::string_view(data + i, len), value, col});
+                Token tok;
+                tok.type = TokenKind::INTEGER;
+                tok.col = col;
+                tok.value = has_neg ? static_cast<int64_t>(uint64_t{0} - mag) : static_cast<int64_t>(mag);
+                out.push_back(tok);
                 i = j;
                 continue;
             }
 
             // Operators
-            const bool has_eq_next = ((i + 1) < n && source[i + 1] == '=');
-            if (c == '=' && has_eq_next)
+            const bool has_eq_next = ((i + 1) < n && data[i + 1] == '=');
+            const uint32_t offset = static_cast<uint32_t>(i);
+            Token tok;
+            tok.col = col;
+            switch (c)
             {
-                out.push_back({TokenKind::EQUAL_EQUAL, "==", 0, col});
-                i += 2;
-                continue;
-            }
-
-            if (c == '!' && has_eq_next)
-            {
-                out.push_back({TokenKind::NOT_EQUAL, "!=", 0, col});
-                i += 2;
-                continue;
-            }
-
-            if (c == '<' && has_eq_next)
-            {
-                out.push_back({TokenKind::LESS_EQUAL, "<=", 0, col});
-                i += 2;
-                continue;
-            }
-
-            if (c == '>' && has_eq_next)
-            {
-                out.push_back({TokenKind::GREATER_EQUAL, ">=", 0, col});
-                i += 2;
-                continue;
-            }
-
-            if (c == '>')
-            {
-                out.push_back({TokenKind::GREATER, ">", 0, col});
+            case '(':
+                tok.type = TokenKind::LEFT_PAREN;
+                tok.span = {offset, 1};
+                out.push_back(tok);
                 i++;
-                continue;
-            }
+                break;
 
-            if (c == '<')
-            {
-                out.push_back({TokenKind::LESS, "<", 0, col});
+            case ')':
+                tok.type = TokenKind::RIGHT_PAREN;
+                tok.span = {offset, 1};
+                out.push_back(tok);
                 i++;
-                continue;
-            }
+                break;
 
-            if (c == ')')
-            {
-                out.push_back({TokenKind::RIGHT_PAREN, ")", 0, col});
-                i++;
-                continue;
-            }
+            case '<':
+                if (has_eq_next)
+                {
+                    tok.type = TokenKind::LESS_EQUAL;
+                    tok.span = {offset, 2};
+                    out.push_back(tok);
+                    i += 2;
+                }
+                else
+                {
+                    tok.type = TokenKind::LESS;
+                    tok.span = {offset, 1};
+                    out.push_back(tok);
+                    i++;
+                }
+                break;
 
-            if (c == '(')
-            {
-                out.push_back({TokenKind::LEFT_PAREN, "(", 0, col});
-                i++;
-                continue;
-            }
+            case '>':
+                if (has_eq_next)
+                {
+                    tok.type = TokenKind::GREATER_EQUAL;
+                    tok.span = {offset, 2};
+                    out.push_back(tok);
+                    i += 2;
+                }
+                else
+                {
+                    tok.type = TokenKind::GREATER;
+                    tok.span = {offset, 1};
+                    out.push_back(tok);
+                    i++;
+                }
+                break;
 
-            else
-            {
-                throw LexError(std::string("invalid token ") + static_cast<char>(c), col);
+            case '=':
+                if (has_eq_next)
+                {
+                    tok.type = TokenKind::EQUAL_EQUAL;
+                    tok.span = {offset, 2};
+                    out.push_back(tok);
+                    i += 2;
+                    break;
+                }
+                throw LexError("invalid token: =", col);
+
+            case '!':
+                if (has_eq_next)
+                {
+                    tok.type = TokenKind::NOT_EQUAL;
+                    tok.span = {offset, 2};
+                    out.push_back(tok);
+                    i += 2;
+                    break;
+                }
+                throw LexError("invalid token: !", col);
+
+            default:
+                throw LexError(std::string("invalid token: ") + static_cast<char>(c), col);
             }
         }
 
-        out.push_back({TokenKind::END, "", 0, n + 1});
+        Token end_tok;
+        end_tok.type = TokenKind::END;
+        end_tok.col = static_cast<uint32_t>(n + 1);
+        end_tok.span = {static_cast<uint32_t>(n), 0};
+        out.push_back(end_tok);
     }
 
 } // namespace axiom
