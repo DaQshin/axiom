@@ -134,12 +134,12 @@ namespace axiom
             }
 
             // Integer literal
-            const bool has_neg = (c == '-');
+            const bool has_sign = (c == '-' || c == '+');
             if ((flags & DIGIT) ||
-                (has_neg && (i + 1) < n && CHAR_TABLE[static_cast<unsigned char>(data[i + 1])] & DIGIT))
+                (has_sign && (i + 1) < n && CHAR_TABLE[static_cast<unsigned char>(data[i + 1])] & DIGIT))
             {
-                size_t j = has_neg ? i + 1 : i;
-                const uint64_t limit = has_neg ? (uint64_t{1} << 63) : ((uint64_t{1} << 63) - 1);
+                size_t j = has_sign ? i + 1 : i;
+                const uint64_t limit = has_sign && c == '-' ? (uint64_t{1} << 63) : ((uint64_t{1} << 63) - 1);
                 uint64_t mag = 0;
                 while (j < n && CHAR_TABLE[static_cast<unsigned char>(data[j])] & DIGIT)
                 {
@@ -156,7 +156,7 @@ namespace axiom
                 Token tok;
                 tok.type = TokenKind::INTEGER;
                 tok.col = col;
-                tok.value = has_neg ? static_cast<int64_t>(uint64_t{0} - mag) : static_cast<int64_t>(mag);
+                tok.value = has_sign && c == '-' ? static_cast<int64_t>(uint64_t{0} - mag) : static_cast<int64_t>(mag);
                 out.push_back(tok);
                 i = j;
                 continue;
