@@ -1,4 +1,4 @@
-#include "test_utils.h"
+#include "../test_utils.h"
 
 TEST_CASE("END token at the end of lexical analysis")
 {
@@ -53,7 +53,7 @@ TEST_CASE("lexer recognizes all token kinds")
         string_view str = context.get_lexeme(token.span.offset, token.span.len);
         if (expected.find(str) != expected.end())
         {
-            CHECK(expected[str] == static_cast<TK>(token.type));
+            CHECK(expected[str] == token.type);
         }
     }
 }
@@ -99,4 +99,43 @@ TEST_CASE("Lexer tracks token source spans")
     }
 
     CHECK(tokens.back().type == TK::END);
+}
+
+TEST_CASE("keywords are case-sensitive and not prefix-matched")
+{
+    for (const char *s : {"ANDROID", "NOTE", "ORDER", "ANDY", "NOTNOT"})
+        CHECK(get_tokens(s)[0].type == TK::IDENTIFIER);
+
+    CHECK(get_tokens("and")[0].type == TK::AND);
+}
+
+TEST_CASE("identifier shapes")
+{
+    CHECK(get_tokens("a1")[0].type == TK::IDENTIFIER);
+    CHECK(get_tokens("_x")[0].type == TK::IDENTIFIER);
+    CHECK_THROWS(get_tokens("1a"));
+}
+
+TEST_CASE("invalid characters")
+{
+    CHECK_THROWS(get_tokens("a @ b"));
+    CHECK_THROWS(get_tokens("a = b"));
+    CHECK_THROWS(get_tokens("a ! b"));
+    CHECK_THROWS(get_tokens("a & b"));
+}
+
+TEST_CASE("tokens without whitespace")
+{
+    auto t = get_tokens("(a)>=-5");
+    vector<TK> expected = {TK::LEFT_PAREN, TK::IDENTIFIER, TK::RIGHT_PAREN,
+                           TK::GREATER_EQUAL, TK::INTEGER, TK::END};
+    REQUIRE(t.size() == expected.size());
+    for (size_t i = 0; i < t.size(); ++i)
+        CHECK(t[i].type == expected[i]);
+    CHECK(t[4].value == -5);
+}
+
+TEST_CASE("other whitespace")
+{
+    CHECK(get_tokens("a\n==\r\nb").size() == 4);
 }
