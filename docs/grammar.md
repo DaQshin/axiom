@@ -1,16 +1,11 @@
 ```ebnf
-predicate ::= or_expr END
+predicate    ::= or_expr END
 
 or_expr      ::= and_expr ("OR" and_expr)*
 and_expr     ::= not_expr ("AND" not_expr)*
-not_expr     ::= "NOT" not_expr | primary_bool
-
-primary_bool ::= comparison | '(' or_expr ')'
-
-comparison   ::= value comp_op value
-comp_op      ::= "==" | "!=" | "<" | "<=" | ">" | ">="
-
-value        ::= INTEGER | IDENTIFIER
+not_expr     ::= "NOT" not_expr | comparison
+comparison   ::= primary (comp_op primary)?
+primary      ::= INTEGER | IDENTIFIER | '(' or_expr ')'
 
 ```
 

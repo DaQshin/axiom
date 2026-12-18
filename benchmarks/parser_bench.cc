@@ -30,8 +30,8 @@ int main(int argc, char **argv)
     context.ast = ast;
     axiom::Parser parser(context);
     const BenchResult res = measure_throughput(source.size(), /*warmup=*/5, /*trials=*/25, [&]()
-                                               { 
-        parser.parse(); 
+                                               {
+        parser.parse();
         asm volatile("" : : "g"(context.ast.data()) : "memory");
     return context.ast.size(); });
 
