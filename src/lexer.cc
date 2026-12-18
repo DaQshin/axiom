@@ -17,7 +17,7 @@ namespace axiom
             IDENT_CONT = 1 << 3
         };
 
-        constexpr std::array<uint8_t, 256> make_char_table()
+        consteval std::array<uint8_t, 256> make_char_table()
         {
             std::array<uint8_t, 256> t{};
             t[' '] = t['\t'] = t['\n'] = t['\r'] = t['\v'] = t['\f'] = SPACE;

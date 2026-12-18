@@ -1,8 +1,21 @@
 #include "axiom/parser.h"
 #include "axiom/context.h"
 
+#include <iostream>
+
 namespace axiom
 {
+    namespace
+    {
+        bool is_comparison_op(TokenKind type)
+        {
+            return type == TokenKind::EQUAL_EQUAL || type == TokenKind::NOT_EQUAL ||
+                   type == TokenKind::LESS || type == TokenKind::LESS_EQUAL ||
+                   type == TokenKind::GREATER || type == TokenKind::GREATER_EQUAL;
+        }
+    } // namespace
+
+    Parser::Parser(CompilationUnit &context) : context(context) {}
 
     Token &Parser::peek(uint32_t pos) const
     {
@@ -19,23 +32,40 @@ namespace axiom
         return index;
     }
 
-    uint32_t Parser::parse_value()
+    uint32_t Parser::parse_primary()
     {
         const Token &token = peek(pos);
         Node node{};
-        if (token.type == TokenKind::IDENTIFIER)
+        if (token.type == TokenKind::LEFT_PAREN)
+        {
+            pos++;
+            uint32_t inner = parse_or();
+
+            if (peek(pos).type != TokenKind::RIGHT_PAREN)
+            {
+                throw ParseError("missing matching parantheses", peek(pos).col);
+            }
+            pos++;
+
+            return inner;
+        }
+
+        else if (token.type == TokenKind::IDENTIFIER)
         {
             node.kind = NodeKind::IDENTIFIER;
             node.token_idx = static_cast<uint32_t>(pos++);
         }
+
         else if (token.type == TokenKind::INTEGER)
         {
+
             node.kind = NodeKind::INTEGER;
             node.token_idx = static_cast<uint32_t>(pos++);
             node.value = token.value;
         }
+
         else
-            throw LexError("expected integer or identifier", token.col);
+            throw ParseError("expected identifier or integer", token.col);
 
         return add_node(node);
     }
@@ -58,53 +88,41 @@ namespace axiom
         case TokenKind::GREATER_EQUAL:
             return NodeKind::GREATER_EQUAL;
         default:
-            throw LexError("expected comparison operator", token.col);
+            throw ParseError("expected comparison operator", token.col);
         }
     }
 
     uint32_t Parser::parse_comparison()
     {
-        uint32_t left = parse_value();
-        NodeKind op_kind = parse_op();
-        Node node{};
-        node.kind = op_kind;
-        node.token_idx = static_cast<uint32_t>(pos++);
-        uint32_t right = parse_value();
-        node.children = {left, right};
-        return add_node(node);
-    }
-
-    uint32_t Parser::parse_primary_bool()
-    {
+        uint32_t left = parse_primary();
         const Token &token = peek(pos);
-        if (token.type == TokenKind::LEFT_PAREN)
+        if (is_comparison_op(token.type))
         {
-            pos++;
-            uint32_t inner = parse_or();
-
-            if (peek(pos).type != TokenKind::RIGHT_PAREN)
-            {
-                throw LexError("missing matching parantheses", peek(pos).col);
-            }
-            pos++;
-
-            return inner;
+            Node node{};
+            node.kind = parse_op();
+            node.token_idx = static_cast<uint32_t>(pos++);
+            uint32_t right = parse_primary();
+            node.children = {left, right};
+            return add_node(node);
         }
-        return parse_comparison();
+
+        return left;
     }
 
     uint32_t Parser::parse_not()
     {
+
         if (peek(pos).type == TokenKind::NOT)
         {
             Node node{};
             node.kind = NodeKind::NOT;
             node.token_idx = static_cast<uint32_t>(pos++);
-            node.children.right_child = parse_not();
+            uint32_t right = parse_not();
+            node.children = {0, right};
             return add_node(node);
         }
 
-        return parse_primary_bool();
+        return parse_comparison();
     }
 
     uint32_t Parser::parse_and()
@@ -120,13 +138,13 @@ namespace axiom
             node.children = {left, right};
             left = add_node(node);
         }
+
         return left;
     }
 
     uint32_t Parser::parse_or()
     {
         uint32_t left = parse_and();
-
         while (peek(pos).type == TokenKind::OR)
         {
             Node node{};
@@ -142,12 +160,17 @@ namespace axiom
 
     uint32_t Parser::parse()
     {
+
+        if (peek(0).type == TokenKind::END)
+            throw ParseError("empty input", peek(0).col);
+
         context.ast.clear();
+        context.ast.reserve(context.tokens.size());
         pos = 0;
         uint32_t root = parse_or();
         if (peek(pos).type != TokenKind::END)
         {
-            throw LexError("unexpected trailing token", peek(pos).col);
+            throw ParseError("unexpected trailing token", peek(pos).col);
         }
         return root;
     }
