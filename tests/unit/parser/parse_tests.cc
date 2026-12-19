@@ -2,6 +2,21 @@
 
 namespace
 {
+
+    constexpr uint32_t MAX_DEPTH = 256;
+
+    string repeat(const string &s, size_t n)
+    {
+        string out;
+        out.reserve(s.size() * n);
+        for (size_t i = 0; i < n; ++i)
+            out += s;
+        return out;
+    }
+
+    string nested_parens(size_t n) { return repeat("(", n) + "a" + repeat(")", n); }
+    string nested_nots(size_t n) { return repeat("NOT ", n) + "a"; }
+
     vector<NK> kinds(const string &src)
     {
         parse_string(src);
@@ -261,4 +276,102 @@ TEST_CASE("reconstruct tokens sequence from ast")
     postorder(out, 4);
 
     REQUIRE(out.size() == tokens.size() - 1);
+}
+
+TEST_CASE("nesting depth: parentheses")
+{
+    SECTION("exactly at the limit parses")
+    {
+        REQUIRE_NOTHROW(parse_string(nested_parens(MAX_DEPTH)));
+        REQUIRE(context.ast.size() == 1);
+    }
+
+    SECTION("one past the limit throws ParseError")
+    {
+        REQUIRE_THROWS_AS(parse_string(nested_parens(MAX_DEPTH + 1)), ParseError);
+    }
+}
+
+TEST_CASE("nesting depth: NOT chains")
+{
+    SECTION("exactly at the limit parses")
+    {
+        REQUIRE_NOTHROW(parse_string(nested_nots(MAX_DEPTH)));
+        REQUIRE(context.ast.size() == MAX_DEPTH + 1);
+    }
+
+    SECTION("one past the limit throws ParseError")
+    {
+        REQUIRE_THROWS_AS(parse_string(nested_nots(MAX_DEPTH + 1)), ParseError);
+    }
+}
+
+TEST_CASE("nesting depth: NOT and parentheses share one budget")
+{
+    auto mixed = [](size_t k)
+    {
+        return repeat("NOT (", k) + "a" + repeat(")", k);
+    };
+
+    REQUIRE_NOTHROW(parse_string(mixed(MAX_DEPTH / 2)));
+    REQUIRE_THROWS_AS(parse_string(mixed(MAX_DEPTH / 2 + 1)), ParseError);
+}
+
+TEST_CASE("nesting depth: nesting inside a larger expression")
+{
+    string deep = nested_parens(MAX_DEPTH);
+    REQUIRE_NOTHROW(parse_string(deep + " AND " + deep));
+    REQUIRE_NOTHROW(parse_string("b OR " + deep + " == 1"));
+}
+
+TEST_CASE("nesting depth: sibling groups do not accumulate")
+{
+    string expr = "(a)";
+    for (int i = 0; i < 1000; ++i)
+        expr += " OR (a)";
+    REQUIRE_NOTHROW(parse_string(expr));
+}
+
+TEST_CASE("nesting depth: flat chains are not nesting")
+{
+    string ors = "a";
+    for (int i = 0; i < 10000; ++i)
+        ors += " OR a";
+    REQUIRE_NOTHROW(parse_string(ors));
+    REQUIRE(context.ast.size() == 20001);
+}
+
+TEST_CASE("nesting depth: far beyond the limit fails cleanly")
+{
+    REQUIRE_THROWS_AS(parse_string(nested_parens(1'000'000)), ParseError);
+    REQUIRE_THROWS_AS(parse_string(nested_nots(1'000'000)), ParseError);
+    REQUIRE_THROWS_AS(parse_string(repeat("(", 1'000'000)), ParseError);
+}
+
+TEST_CASE("nesting depth: counter resets after errors and successes")
+{
+    REQUIRE_THROWS_AS(parse_string(nested_parens(MAX_DEPTH + 1)), ParseError);
+    REQUIRE_NOTHROW(parse_string(nested_parens(MAX_DEPTH)));
+
+    REQUIRE_NOTHROW(parse_string(nested_nots(MAX_DEPTH)));
+    REQUIRE_NOTHROW(parse_string(nested_nots(MAX_DEPTH)));
+
+    REQUIRE_THROWS_AS(parse_string(repeat("(", 100) + "a"), ParseError);
+    REQUIRE_NOTHROW(parse_string(nested_parens(MAX_DEPTH)));
+}
+
+TEST_CASE("nesting depth: the error is a ParseError with a useful column")
+{
+    REQUIRE_THROWS_AS(parse_string(nested_parens(MAX_DEPTH + 1)), ParseError);
+
+    try
+    {
+        parse_string(nested_parens(MAX_DEPTH + 1));
+        FAIL("expected ParseError");
+    }
+    catch (const ParseError &e)
+    {
+        CHECK(string(e.what()).find("maximum nesting depth") != string::npos);
+        CHECK(e.col == MAX_DEPTH + 1);
+    }
 }

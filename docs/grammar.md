@@ -44,5 +44,5 @@ primary      ::= INTEGER | IDENTIFIER | '(' or_expr ')'
 ## Errors
 
 - **Lexer errors:** unknown character, a lone `=` or `!`, integer out of range, letters directly after digits (`5x`), `-` not followed by a digit.
-- **Parser errors:** missing operand (`a >`), missing comparison (`a AND b`), chained comparison (`a < b < c`), unmatched parenthesis, trailing tokens, empty input, nesting too deep.
+- **Parser errors:** missing operand (`a >`), chained comparison (`a < b < c`), unmatched parenthesis, trailing tokens, empty input, nesting too deep.
 - **Binder errors:** unknown column.

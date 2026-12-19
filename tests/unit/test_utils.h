@@ -68,4 +68,5 @@ inline void postorder(vector<Node> &out, uint32_t idx)
         break;
     }
 }
+
 #endif

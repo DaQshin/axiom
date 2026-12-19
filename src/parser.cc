@@ -13,6 +13,30 @@ namespace axiom
                    type == TokenKind::LESS || type == TokenKind::LESS_EQUAL ||
                    type == TokenKind::GREATER || type == TokenKind::GREATER_EQUAL;
         }
+
+        static constexpr uint32_t MAX_NESTING_DEPTH = 256;
+        uint32_t depth = 0;
+
+        struct DepthGuard
+        {
+            uint32_t &depth;
+            uint32_t col;
+
+            explicit DepthGuard(uint32_t &depth, uint32_t col) : depth(depth), col(col)
+            {
+                if (depth >= MAX_NESTING_DEPTH)
+                {
+                    throw ParseError("maximum nesting depth reached", col);
+                }
+                depth++;
+            }
+
+            ~DepthGuard()
+            {
+                depth--;
+            }
+        };
+
     } // namespace
 
     Parser::Parser(CompilationUnit &context) : context(context) {}
@@ -38,6 +62,8 @@ namespace axiom
         Node node{};
         if (token.type == TokenKind::LEFT_PAREN)
         {
+
+            DepthGuard depth_guard(depth, token.col);
             pos++;
             uint32_t inner = parse_or();
 
@@ -102,6 +128,18 @@ namespace axiom
             node.kind = parse_op();
             node.token_idx = static_cast<uint32_t>(pos++);
             uint32_t right = parse_primary();
+
+            if (context.ast[right].kind != NodeKind::IDENTIFIER &&
+                context.ast[right].kind != NodeKind::INTEGER)
+            {
+                throw ParseError("expected identifier or integer operand", peek(pos - 1).col);
+            }
+
+            if (is_comparison_op(peek(pos).type))
+            {
+                throw ParseError("chained comparison is not allowed", peek(pos).col);
+            }
+
             node.children = {left, right};
             return add_node(node);
         }
@@ -111,9 +149,10 @@ namespace axiom
 
     uint32_t Parser::parse_not()
     {
-
-        if (peek(pos).type == TokenKind::NOT)
+        const Token &token = peek(pos);
+        if (token.type == TokenKind::NOT)
         {
+            DepthGuard depth_guard(depth, token.col);
             Node node{};
             node.kind = NodeKind::NOT;
             node.token_idx = static_cast<uint32_t>(pos++);
@@ -167,6 +206,7 @@ namespace axiom
         context.ast.clear();
         context.ast.reserve(context.tokens.size());
         pos = 0;
+        depth = 0;
         uint32_t root = parse_or();
         if (peek(pos).type != TokenKind::END)
         {
